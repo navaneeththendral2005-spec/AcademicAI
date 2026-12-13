@@ -123,11 +123,11 @@ The platform is planned around the following major components:
 
 ## 9. Current Development Status
 
-The project is currently in its initial backend development stage.
+The backend currently provides a FastAPI document upload endpoint at `POST /api/v1/documents/upload`. It accepts PDF, DOCX, PPTX, JPEG and PNG files, checks extensions and file signatures, applies archive limits to Office files, and stores accepted files under `backend/uploads/`.
 
-Initial development environment and FastAPI application setup have been completed successfully.
+PDFs can be processed through `POST /api/v1/documents/{document_id}/extract`. Extraction records PDF metadata, page text and image details, and Docling structured content; results are written as JSON and Markdown under `backend/processed/{document_id}/`. This processing route currently handles PDFs only. The root and health endpoints are also available.
 
-Further implementation and testing will be documented throughout the development process.
+To run the API from the `backend` directory, install `requirements.txt` in a Python 3.13 environment and start `uvicorn app.main:app --reload`. Upload and extraction outputs are local runtime data and are excluded from Git.
 
 ## 10. Project Development
 
