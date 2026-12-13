@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+pydantic-settings
+
+docling
+pymupdf
+python-docx
+python-pptx
+
+pillow
+python-dotenv
