@@ -27,6 +27,8 @@ All notable development updates will be documented here.
 - Close upload streams on validation failures as well as successful or interrupted writes.
 
 ### Improved
+- Reworked the README into a practical setup, configuration, API, testing, and limitations guide.
+- Increased frontend typography throughout the workspace for improved readability.
 - Added page text block coordinates and a conservative two-column reading order to PDF extraction.
 - Explicitly enabled Docling OCR in the PDF pipeline.
 - Extracted and SHA-256 deduplicated embedded PDF images with per-image and per-document limits; linked saved images from Markdown output.
