@@ -18,21 +18,23 @@ from app.utils.file_validator import validate_uploaded_file
 
 async def save_document(file: UploadFile):
 
-    extension, detected_mime = await validate_uploaded_file(file)
-
-    document_id = str(uuid.uuid4())
-
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
-    stored_filename = f"{document_id}{extension}"
-
-    file_path = UPLOAD_DIR / stored_filename
-
-    total_size = 0
-
-    sha256_hash = hashlib.sha256()
+    file_path = None
 
     try:
+
+        extension, detected_mime = await validate_uploaded_file(file)
+
+        document_id = str(uuid.uuid4())
+
+        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+        stored_filename = f"{document_id}{extension}"
+
+        file_path = UPLOAD_DIR / stored_filename
+
+        total_size = 0
+
+        sha256_hash = hashlib.sha256()
 
         async with aiofiles.open(file_path, "wb") as output:
 
@@ -76,7 +78,7 @@ async def save_document(file: UploadFile):
 
     except Exception:
 
-        if file_path.exists():
+        if file_path is not None and file_path.exists():
             file_path.unlink()
 
         raise

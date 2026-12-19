@@ -5,6 +5,8 @@ from fastapi import UploadFile, HTTPException
 
 from app.core.config import (
     ALLOWED_EXTENSIONS,
+    ALLOWED_MIME_TYPES,
+    MAX_FILE_SIZE,
     MAX_ARCHIVE_ENTRIES,
     MAX_UNCOMPRESSED_SIZE,
     MAX_COMPRESSION_RATIO
@@ -161,21 +163,33 @@ async def validate_file_signature(
     )
 
 
+async def validate_file_size(file: UploadFile) -> None:
+
+    # Starlette has already spooled the multipart upload by this point. Check
+    # its size before ZIP inspection so oversized archives are rejected early.
+    size = file.size
+    if size is None:
+        file.file.seek(0, 2)
+        size = file.file.tell()
+        await file.seek(0)
+
+    if size > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="File exceeds the maximum allowed size of 100 MB."
+        )
+
+
 async def validate_uploaded_file(
     file: UploadFile
 ) -> tuple[str, str]:
 
     extension = await validate_file_extension(file)
 
+    await validate_file_size(file)
+
     await validate_file_signature(file, extension)
 
-    detected_mime = {
-        ".pdf": "application/pdf",
-        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png"
-    }[extension]
+    detected_mime = ALLOWED_MIME_TYPES[extension]
 
     return extension, detected_mime

@@ -16,6 +16,8 @@ class DocumentMetadata(BaseModel):
 
     uploaded_at: datetime
 
+    sha256: str | None = None
+
 
 class DocumentUploadResponse(BaseModel):
 

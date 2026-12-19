@@ -1,14 +1,25 @@
 import json
 import logging
+import hashlib
 
 from pathlib import Path
 from datetime import datetime, timezone
+from uuid import UUID
 
 import pymupdf
+from fastapi import HTTPException
 
-from docling.document_converter import DocumentConverter
+from docling.datamodel.base_models import InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.document_converter import DocumentConverter, PdfFormatOption
 
-from app.core.config import UPLOAD_DIR
+from app.core.config import (
+    UPLOAD_DIR,
+    MAX_EXTRACTED_IMAGE_PIXELS,
+    MAX_EXTRACTED_IMAGE_BYTES,
+    MAX_EXTRACTED_IMAGES_TOTAL_BYTES,
+    MAX_PDF_PAGES,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -24,7 +35,12 @@ def get_converter():
     global _converter
 
     if _converter is None:
-        _converter = DocumentConverter()
+        pdf_options = PdfPipelineOptions(do_ocr=True, document_timeout=120)
+        _converter = DocumentConverter(
+            format_options={
+                InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options)
+            }
+        )
 
     return _converter
 
@@ -32,6 +48,18 @@ def get_converter():
 def extract_pdf_metadata(pdf_path: Path):
 
     with pymupdf.open(pdf_path) as pdf:
+
+        if pdf.needs_pass:
+            raise HTTPException(
+                status_code=422,
+                detail="Password-protected PDFs are not supported.",
+            )
+
+        if pdf.page_count > MAX_PDF_PAGES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF exceeds the maximum of {MAX_PDF_PAGES} pages.",
+            )
 
         metadata = pdf.metadata or {}
 
@@ -48,22 +76,111 @@ def extract_pdf_metadata(pdf_path: Path):
             "is_encrypted": pdf.is_encrypted
         }
 
-def extract_page_content(pdf_path: Path):
+
+def _order_text_blocks(page):
+
+    raw_blocks = page.get_text("blocks", sort=False)
+    blocks = []
+
+    for raw in raw_blocks:
+        if len(raw) < 7 or raw[6] != 0:
+            continue
+
+        text = raw[4].strip()
+        if not text:
+            continue
+
+        blocks.append({
+            "bbox": [float(value) for value in raw[:4]],
+            "text": text,
+            "block_number": int(raw[5]),
+            "block_type": int(raw[6]),
+        })
+
+    page_width = float(page.rect.width)
+    column_candidates = [
+        block for block in blocks
+        if block["bbox"][2] - block["bbox"][0] <= page_width * 0.75
+    ]
+
+    # Find a wide, central horizontal gutter with text on both sides.
+    intervals = sorted(
+        (block["bbox"][0], block["bbox"][2])
+        for block in column_candidates
+    )
+    merged = []
+    for left, right in intervals:
+        if merged and left <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], right))
+        else:
+            merged.append((left, right))
+
+    possible_gutters = []
+    for (_, left_end), (right_start, _) in zip(merged, merged[1:]):
+        gap = right_start - left_end
+        center = (right_start + left_end) / 2
+        if gap < page_width * 0.04 or not page_width * 0.32 <= center <= page_width * 0.68:
+            continue
+
+        left_count = sum(block["bbox"][2] <= center for block in column_candidates)
+        right_count = sum(block["bbox"][0] >= center for block in column_candidates)
+        if left_count >= 2 and right_count >= 2:
+            possible_gutters.append((gap, center))
+
+    if not possible_gutters:
+        return sorted(blocks, key=lambda block: (block["bbox"][1], block["bbox"][0]))
+
+    _, gutter = max(possible_gutters)
+    left_blocks = [block for block in blocks if block["bbox"][2] <= gutter]
+    right_blocks = [block for block in blocks if block["bbox"][0] >= gutter]
+    spanning_blocks = [
+        block for block in blocks
+        if block not in left_blocks and block not in right_blocks
+    ]
+    spanning_blocks.sort(key=lambda block: (block["bbox"][1], block["bbox"][0]))
+
+    ordered = []
+    band_top = float(page.rect.y0)
+    for spanning in spanning_blocks:
+        band_bottom = spanning["bbox"][1]
+        for column in (left_blocks, right_blocks):
+            ordered.extend(sorted(
+                (block for block in column if band_top <= block["bbox"][1] < band_bottom),
+                key=lambda block: (block["bbox"][1], block["bbox"][0]),
+            ))
+        ordered.append(spanning)
+        band_top = spanning["bbox"][3]
+
+    for column in (left_blocks, right_blocks):
+        ordered.extend(sorted(
+            (block for block in column if block["bbox"][1] >= band_top),
+            key=lambda block: (block["bbox"][1], block["bbox"][0]),
+        ))
+
+    return ordered
+
+
+def extract_page_content(pdf_path: Path, image_output_dir: Path | None = None):
 
     pages = []
+    saved_images = {}
+    total_image_bytes = 0
+
+    if image_output_dir is not None:
+        image_output_dir.mkdir(parents=True, exist_ok=True)
 
     with pymupdf.open(pdf_path) as pdf:
 
         for page_index, page in enumerate(pdf):
 
-            page_text = page.get_text(
-                "text",
-                sort=True
+            text_blocks = _order_text_blocks(page)
+            normalized_text = "\n\n".join(
+                block["text"] for block in text_blocks
             )
 
             page_area = page.rect.width * page.rect.height
 
-            image_information = page.get_image_info()
+            image_information = page.get_image_info(hashes=True, xrefs=True)
 
             images = []
 
@@ -99,7 +216,7 @@ def extract_page_content(pdf_path: Path):
                 else:
                     classification = "figure_or_graph"
 
-                images.append({
+                image_record = {
 
                     "width": width,
                     "height": height,
@@ -112,15 +229,57 @@ def extract_page_content(pdf_path: Path):
 
                     "image_type": classification
 
-                })
+                }
+
+                xref = int(image.get("xref", 0) or 0)
+                if image_output_dir is not None:
+                    if xref <= 0:
+                        image_record["extraction_status"] = "unavailable_xref"
+                    else:
+                        image_record["xref"] = xref
+                    if xref > 0 and width * height > MAX_EXTRACTED_IMAGE_PIXELS:
+                        image_record["extraction_status"] = "skipped_pixel_limit"
+                    elif xref > 0:
+                        try:
+                            extracted = pdf.extract_image(xref)
+                            image_bytes = extracted["image"]
+                            digest = hashlib.sha256(image_bytes).hexdigest()
+                            relative_path = saved_images.get(digest)
+
+                            if relative_path is None:
+                                if len(image_bytes) > MAX_EXTRACTED_IMAGE_BYTES:
+                                    image_record["extraction_status"] = "skipped_image_size_limit"
+                                elif total_image_bytes + len(image_bytes) > MAX_EXTRACTED_IMAGES_TOTAL_BYTES:
+                                    image_record["extraction_status"] = "skipped_document_size_limit"
+                                else:
+                                    extension = extracted.get("ext", "bin").lower()
+                                    if not extension.isalnum():
+                                        extension = "bin"
+                                    filename = f"{digest}.{extension}"
+                                    (image_output_dir / filename).write_bytes(image_bytes)
+                                    relative_path = f"images/{filename}"
+                                    saved_images[digest] = relative_path
+                                    total_image_bytes += len(image_bytes)
+
+                            if relative_path is not None:
+                                image_record["sha256"] = digest
+                                image_record["file"] = relative_path
+                                image_record["extraction_status"] = "extracted"
+                        except Exception as error:
+                            logger.warning("Unable to extract PDF image xref %s: %s", xref, error)
+                            image_record["extraction_status"] = "failed"
+
+                images.append(image_record)
 
             pages.append({
 
                 "page_number": page_index + 1,
 
-                "text": page_text.strip(),
+                "text": normalized_text,
 
-                "text_length": len(page_text),
+                "text_length": len(normalized_text),
+
+                "text_blocks": text_blocks,
 
                 "image_count": len(images),
 
@@ -188,7 +347,7 @@ def extract_structured_content(pdf_path: Path):
 
                 "rows": dataframe.fillna("").values.tolist(),
 
-                "columns": dataframe.columns.tolist(),
+                "columns": list(dataframe.columns),
 
                 "total_rows": len(dataframe),
 
@@ -210,29 +369,34 @@ def extract_structured_content(pdf_path: Path):
 
         "tables": tables,
 
+        "ocr_enabled": True,
+
         "total_sections": len(sections),
 
         "total_tables": len(tables),
 
-        "conversion_status": str(result.status)
+        "conversion_status": _normalized_conversion_status(result.status)
 
     }
 
 
+def _normalized_conversion_status(status) -> str:
+    value = getattr(status, "value", status)
+    return str(value).rsplit(".", 1)[-1].lower()
+
+
 def extract_pdf(document_id: str, pdf_path: Path):
+
+    try:
+        document_id = str(UUID(document_id))
+    except ValueError as error:
+        raise ValueError("Document ID must be a UUID.") from error
 
     if not pdf_path.exists():
 
         raise FileNotFoundError(
             "Uploaded PDF document was not found."
         )
-
-    output_directory = PROCESSED_DIR / document_id
-
-    output_directory.mkdir(
-        parents=True,
-        exist_ok=True
-    )
 
     logger.info(
         "Starting PDF extraction: %s",
@@ -243,9 +407,16 @@ def extract_pdf(document_id: str, pdf_path: Path):
 
     metadata = extract_pdf_metadata(pdf_path)
 
+    output_directory = PROCESSED_DIR / document_id
+
+    output_directory.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
     # Step 2: Extract page-wise content.
 
-    pages = extract_page_content(pdf_path)
+    pages = extract_page_content(pdf_path, output_directory / "images")
 
     # Step 3: Extract document structure using Docling.
 
@@ -286,6 +457,13 @@ def extract_pdf(document_id: str, pdf_path: Path):
                 page["image_count"]
                 for page in pages
             ),
+
+            "total_unique_images": len({
+                image["sha256"]
+                for page in pages
+                for image in page["images"]
+                if "sha256" in image
+            }),
 
             "total_sections": structured_content[
                 "total_sections"
@@ -346,6 +524,16 @@ def extract_pdf(document_id: str, pdf_path: Path):
                     f"*Source page: {section['page_number']}*\n\n"
                 )
 
+        for page in extracted_data["pages"]:
+            for image in page["images"]:
+                if "file" not in image:
+                    continue
+
+                markdown_file.write(
+                    f"![{image['image_type']} on page {page['page_number']}]"
+                    f"({image['file']})\n\n"
+                )
+
         for table in structured_content["tables"]:
 
             markdown_file.write(
@@ -371,7 +559,11 @@ def extract_pdf(document_id: str, pdf_path: Path):
 
         "document_id": document_id,
 
-        "status": "processed",
+        "status": (
+            "processed"
+            if structured_content["conversion_status"] == "success"
+            else "partial"
+        ),
 
         "metadata": metadata,
 

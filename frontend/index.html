@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f5f1" />
+    <meta name="description" content="A thoughtful workspace for studying from your academic documents." />
+    <title>AcademicAI — Study workspace</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="auth-view" class="auth-shell" hidden>
+      <section class="auth-brand">
+        <a class="brand" href="/"><span class="brand-mark">A</span> academicai</a>
+        <div class="auth-message">
+          <p class="eyebrow">A quieter way to study</p>
+          <h1>Your materials,<br /><em>made meaningful.</em></h1>
+          <p class="muted">Bring your notes together. Find what matters. Learn at your own pace.</p>
+        </div>
+        <p class="auth-foot muted">Built for curious minds.</p>
+      </section>
+      <section class="auth-card-wrap">
+        <form id="auth-form" class="auth-card">
+          <div class="auth-tabs" role="tablist" aria-label="Account access">
+            <button type="button" class="auth-tab active" data-auth-mode="login">Sign in</button>
+            <button type="button" class="auth-tab" data-auth-mode="register">Create account</button>
+          </div>
+          <h2 id="auth-title">Welcome back</h2>
+          <p id="auth-copy" class="muted">Sign in to return to your study space.</p>
+          <label>Email address<input name="email" type="email" autocomplete="email" required placeholder="you@example.com" /></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required minlength="10" placeholder="At least 10 characters" /></label>
+          <button class="button button-primary button-wide" type="submit" id="auth-submit">Sign in</button>
+          <p id="auth-error" class="form-error" aria-live="polite"></p>
+          <p class="auth-privacy">Your account and documents stay in your local workspace.</p>
+        </form>
+      </section>
+    </div>
+
+    <div id="app-view" class="app-shell" hidden>
+      <aside class="sidebar">
+        <a class="brand" href="#overview" aria-label="AcademicAI home"><span class="brand-mark">A</span><span>academicai</span></a>
+        <div class="workspace-label">WORKSPACE</div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <button class="nav-item active" data-page="overview"><span class="nav-icon">⌂</span>Overview</button>
+          <button class="nav-item" data-page="library"><span class="nav-icon">▤</span>My library</button>
+          <button class="nav-item" data-page="tutor"><span class="nav-icon">✳</span>Study assistant</button>
+          <button class="nav-item" data-page="study"><span class="nav-icon">◷</span>Study tools</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="privacy-note"><span class="privacy-dot"></span><span>Private by design<br /><small>Your work stays yours</small></span></div>
+          <div class="profile-row"><div class="avatar" id="user-avatar">A</div><div class="profile-copy"><strong id="user-email">Student</strong><small>Personal workspace</small></div><button id="logout-button" class="icon-button" aria-label="Sign out" title="Sign out">↗</button></div>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar"><button class="mobile-brand brand" data-page="overview"><span class="brand-mark">A</span> academicai</button><div class="topbar-spacer"></div><span class="status-pill"><span class="privacy-dot"></span>Workspace ready</span></header>
+        <div class="page-wrap">
+          <section id="page-overview" class="page active">
+            <div class="welcome-row"><div><p class="eyebrow" id="today-label">YOUR STUDY SPACE</p><h1>Good to see you<span class="accent-period">.</span></h1><p class="muted">Make a little progress on what matters today.</p></div><button class="button button-primary" data-page="library"><span>＋</span> Add material</button></div>
+            <div class="stat-grid">
+              <article class="stat-card"><span class="stat-label">IN YOUR LIBRARY</span><strong id="stat-documents">—</strong><span class="stat-foot">documents</span><span class="stat-symbol">▤</span></article>
+              <article class="stat-card"><span class="stat-label">STUDY MATERIALS</span><strong id="stat-guides">—</strong><span class="stat-foot">guides and quizzes</span><span class="stat-symbol">✳</span></article>
+              <article class="stat-card"><span class="stat-label">QUIZ AVERAGE</span><strong id="stat-score">—</strong><span class="stat-foot">keep building your streak</span><span class="stat-symbol">↗</span></article>
+            </div>
+            <div class="section-heading"><div><p class="eyebrow">PICK UP WHERE YOU LEFT OFF</p><h2>Recent materials</h2></div><button class="text-button" data-page="library">View library <span>→</span></button></div>
+            <div id="recent-documents" class="document-grid"></div>
+            <div class="empty-state" id="overview-empty" hidden><div class="empty-art">✳</div><h3>A clear desk is a good place to start.</h3><p class="muted">Add a PDF, Word document, slide deck, or a scanned page to begin.</p><button class="button button-secondary" data-page="library">Add your first material</button></div>
+            <section class="focus-card"><div class="focus-mark">✳</div><div><p class="eyebrow">YOUR STUDY COMPANION</p><h2>Turn a question into a clearer understanding.</h2><p class="muted">Ask about your notes and get relevant passages with source references.</p></div><button class="button button-secondary" data-page="tutor">Ask a question <span>→</span></button></section>
+          </section>
+
+          <section id="page-library" class="page">
+            <div class="page-heading"><div><p class="eyebrow">YOUR MATERIALS</p><h1>My library</h1><p class="muted">A home for the notes, books, and ideas you’re learning from.</p></div></div>
+            <div id="drop-zone" class="drop-zone"><input id="file-input" type="file" accept=".pdf,.docx,.pptx,.jpg,.jpeg,.png" hidden /><div class="upload-icon">↑</div><h3>Drop a file to add it to your library</h3><p class="muted">PDF, DOCX, PPTX, JPG or PNG · up to 100 MB</p><button id="browse-files" class="button button-secondary" type="button">Browse files</button><p id="upload-message" class="upload-message" aria-live="polite"></p></div>
+            <div class="section-heading library-heading"><div><p class="eyebrow">ALL MATERIALS</p><h2>Your documents</h2></div><span id="document-count" class="count-label"></span></div>
+            <div id="library-documents" class="library-list"></div>
+            <div id="library-empty" class="empty-state compact" hidden><div class="empty-art">▤</div><h3>Your library is waiting for its first idea.</h3><p class="muted">Upload a document above to make it searchable and ready for study.</p></div>
+          </section>
+
+          <section id="page-tutor" class="page tutor-page">
+            <div class="page-heading"><div><p class="eyebrow">GROUNDED IN YOUR LIBRARY</p><h1>Study assistant</h1><p class="muted">Ask a question. Explore the passages your materials point to.</p></div></div>
+            <div class="tutor-layout"><aside class="tutor-side"><label>Search in<select id="tutor-scope"><option value="">All processed documents</option></select></label><div class="tutor-note"><span class="note-icon">✳</span><strong>Source-first answers</strong><p>Responses show matching excerpts and where they came from, so you can check the context yourself.</p></div></aside><div class="chat-card"><div id="chat-messages" class="chat-messages"><div class="assistant-message"><div class="assistant-avatar">✳</div><div><strong>Study assistant</strong><p>Hi there. Ask me about a concept in your processed notes, and I’ll find the passages that may help.</p></div></div></div><form id="tutor-form" class="chat-composer"><textarea name="question" rows="1" maxlength="2000" placeholder="Ask something about your materials…" required></textarea><button class="send-button" aria-label="Send question" type="submit">↑</button></form><p class="chat-disclaimer">Answers are built from document passages. Always check the cited context.</p></div></div>
+          </section>
+
+          <section id="page-study" class="page">
+            <div class="page-heading"><div><p class="eyebrow">MAKE KNOWLEDGE STICK</p><h1>Study tools</h1><p class="muted">Create a focused summary, exam prompts, or a quick knowledge check.</p></div></div>
+            <div class="study-layout"><div class="study-builder card"><p class="eyebrow">START WITH A DOCUMENT</p><label for="study-document">Choose from your library</label><select id="study-document"><option value="">Select a processed document</option></select><div class="tool-options"><button class="tool-card" data-tool="summary"><span class="tool-icon">≋</span><strong>Study summary</strong><small>Key ideas from your material</small><span class="tool-arrow">→</span></button><button class="tool-card" data-tool="questions"><span class="tool-icon">✎</span><strong>Exam prompts</strong><small>Practice at 2, 5, and 10 marks</small><span class="tool-arrow">→</span></button><button class="tool-card" data-tool="quiz"><span class="tool-icon">◉</span><strong>Quick quiz</strong><small>Check what you remember</small><span class="tool-arrow">→</span></button></div><p id="study-message" class="form-error" aria-live="polite"></p></div><div class="guide-panel"><div class="guide-intro"><span class="guide-art">✳</span><h2>Small steps add up.</h2><p class="muted">Choose a document and a study tool. Your materials will be saved here as you go.</p></div><div id="guide-result" class="guide-result" hidden></div></div></div>
+            <div class="section-heading"><div><p class="eyebrow">SAVED FOR LATER</p><h2>Your study materials</h2></div></div><div id="guide-list" class="guide-list"></div>
+          </section>
+        </div>
+      </main>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

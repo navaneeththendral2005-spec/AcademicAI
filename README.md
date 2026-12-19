@@ -62,15 +62,12 @@ The proposed platform aims to provide an integrated AI-powered academic assistan
 - PyMuPDF
 - python-docx
 - python-pptx
-- PaddleOCR
+- Docling OCR pipeline
 
 **Artificial Intelligence**
-- Large Language Models (LLMs)
-- Retrieval-Augmented Generation (RAG)
-- Agentic AI
-- Hierarchical RAG
-- Knowledge Graph RAG
-- Embedding Models
+- SQLite full-text retrieval for local grounded question answering
+- Optional local Ollama model for answer synthesis
+- Future: embeddings, vector search, and agent orchestration
 
 **Databases**
 - PostgreSQL
@@ -123,11 +120,17 @@ The platform is planned around the following major components:
 
 ## 9. Current Development Status
 
-The backend currently provides a FastAPI document upload endpoint at `POST /api/v1/documents/upload`. It accepts PDF, DOCX, PPTX, JPEG and PNG files, checks extensions and file signatures, applies archive limits to Office files, and stores accepted files under `backend/uploads/`.
+The local MVP includes a responsive study workspace, cookie-based accounts, per-user document libraries, SQLite persistence, and study progress. The FastAPI document upload endpoint at `POST /api/v1/documents/upload` accepts PDF, DOCX, PPTX, JPEG and PNG files, validates signatures and Office archive limits, and stores accepted files under `backend/uploads/`.
 
-PDFs can be processed through `POST /api/v1/documents/{document_id}/extract`. Extraction records PDF metadata, page text and image details, and Docling structured content; results are written as JSON and Markdown under `backend/processed/{document_id}/`. This processing route currently handles PDFs only. The root and health endpoints are also available.
+PDF, DOCX, PPTX, JPEG and PNG uploads can be processed through `POST /api/v1/documents/{document_id}/extract`. PDF extraction records metadata, page text blocks and coordinates, image objects, structured sections and tables. Embedded PDF images are deduplicated and linked from Markdown. DOCX extraction preserves headings, paragraphs and tables in source order; PPTX extraction preserves slide content and table order. JPEG and PNG extraction uses Docling OCR. JSON and Markdown outputs are written under `backend/processed/{document_id}/`.
 
-To run the API from the `backend` directory, install `requirements.txt` in a Python 3.13 environment and start `uvicorn app.main:app --reload`. Upload and extraction outputs are local runtime data and are excluded from Git.
+The study assistant searches only the signed-in user's processed documents with SQLite FTS5/BM25 and returns the matching source passages. An optional Ollama adapter can synthesize answers locally; the default mode makes no model or cloud calls. Study summaries, exam prompts, and cloze quizzes are saved per user. Quiz attempts contribute to the learning overview.
+
+To run the app, install `backend/requirements.txt` in a Python 3.13 environment, then from `backend` run `uvicorn app.main:app --reload`. Open `http://127.0.0.1:8000/`. The app creates a SQLite database at `backend/data/academicai.sqlite3`; set `ACADEMICAI_DB_PATH` to change it. To enable local answer synthesis, set `ACADEMICAI_LLM_PROVIDER=ollama` and `ACADEMICAI_OLLAMA_MODEL` to a model installed in Ollama. The adapter only accepts a local Ollama endpoint. Set `ACADEMICAI_COOKIE_SECURE=true` when serving over HTTPS.
+
+Run backend tests from `backend` with `python -m unittest discover -s tests -v`. The frontend is plain HTML, CSS, and JavaScript served by FastAPI, so it has no separate Node build step. Uploads, generated extraction output, and the local database are excluded from Git.
+
+This is a local-first MVP, not a production deployment. It uses SQLite rather than PostgreSQL, does not include password reset or email verification, and still needs OCR/table quality evaluation on representative academic documents. DOCX/PPTX embedded images and semantic image descriptions are not extracted. Study guide generation is extractive and heuristic; it does not yet produce LLM-generated summaries or assessments.
 
 ## 10. Project Development
 
